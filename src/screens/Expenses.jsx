@@ -3,8 +3,9 @@ import { useStore } from '../useStore.js'
 import { sortedDesc } from '../store.js'
 import { commit } from '../sync.js'
 import { formatMoney, today } from '../calc.js'
-import { uuid } from '../ids.js'
+import { expenseChanges } from '../writes.js'
 import DeleteButton from '../components/DeleteButton.jsx'
+import EditButton from '../components/EditButton.jsx'
 import { deleteExpense } from '../deletes.js'
 
 const EMPTY = () => ({ expense_name: '', amount: '', payment_method: 'cash', expense_date: today(), notes: '' })
@@ -12,46 +13,44 @@ const EMPTY = () => ({ expense_name: '', amount: '', payment_method: 'cash', exp
 export default function Expenses({ hidden }) {
   useStore()
   const [f, setF] = useState(EMPTY)
+  const [editing, setEditing] = useState(null)
   const [msg, setMsg] = useState({ text: '', type: '' })
   const rows = sortedDesc('expenses')
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
 
+  function startEdit(e0) {
+    setEditing(e0)
+    setF({
+      expense_name: e0.expense_name || '',
+      amount: String(e0.amount === null || e0.amount === undefined ? '' : e0.amount),
+      payment_method: e0.payment_method || 'cash',
+      expense_date: e0.expense_date || today(),
+      notes: e0.notes || '',
+    })
+    setMsg({ text: '', type: '' })
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
+  function cancel() {
+    setEditing(null)
+    setF(EMPTY())
+    setMsg({ text: '', type: '' })
+  }
+
   async function save() {
     const name = f.expense_name.trim()
     if (!name) return setMsg({ text: 'اكتب اسم المصروف', type: 'error' })
-    const amount = Number(f.amount || 0)
-    if (amount <= 0) return setMsg({ text: 'أدخل مبلغ صحيح', type: 'error' })
-    const date = f.expense_date || today()
-    const exp = {
-      id: uuid(),
-      expense_name: name,
-      amount,
-      payment_method: f.payment_method,
-      expense_date: date,
-      notes: f.notes.trim() || null,
-      created_at: new Date().toISOString(),
-    }
-    const tx = {
-      id: uuid(),
-      transaction_type: 'expense',
-      account_type: exp.payment_method,
-      amount,
-      transaction_date: date,
-      source_type: 'expense',
-      source_id: exp.id,
-      description: name,
-      created_at: new Date().toISOString(),
-    }
-    await commit([
-      { table: 'expenses', id: exp.id, op: 'put', data: exp },
-      { table: 'cash_transactions', id: tx.id, op: 'put', data: tx },
-    ])
-    setMsg({ text: 'تم حفظ المصروف بنجاح', type: 'success' })
+    if (Number(f.amount || 0) <= 0) return setMsg({ text: 'أدخل مبلغ صحيح', type: 'error' })
+    const { changes } = expenseChanges(f, editing)
+    await commit(changes)
+    setMsg({ text: editing ? 'تم حفظ التعديل' : 'تم حفظ المصروف بنجاح', type: 'success' })
+    setEditing(null)
     setF(EMPTY())
   }
 
-  async function remove(e) {
-    await deleteExpense(e)
+  async function remove(e0) {
+    await deleteExpense(e0)
+    if (editing && editing.id === e0.id) cancel()
     setMsg({ text: 'تم حذف المصروف وحركة الخزنة', type: 'success' })
   }
 
@@ -62,7 +61,15 @@ export default function Expenses({ hidden }) {
       </div>
 
       <div className="form-card">
-        <h3>تسجيل مصروف</h3>
+        <h3>{editing ? 'تعديل المصروف' : 'تسجيل مصروف'}</h3>
+        {editing ? (
+          <div className="edit-bar">
+            <span>بتعدّل: {editing.expense_name}</span>
+            <button className="btn btn-sm btn-secondary" onClick={cancel} type="button">
+              إلغاء التعديل
+            </button>
+          </div>
+        ) : null}
         <div className="form-grid">
           <div className="form-group">
             <label>اسم المصروف *</label>
@@ -89,7 +96,7 @@ export default function Expenses({ hidden }) {
           </div>
         </div>
         <button className="btn btn-primary" onClick={save} type="button">
-          حفظ المصروف
+          {editing ? 'حفظ التعديل' : 'حفظ المصروف'}
         </button>
         <p className={'message ' + msg.type}>{msg.text}</p>
       </div>
@@ -103,7 +110,10 @@ export default function Expenses({ hidden }) {
               <div className="item-row">
                 <strong>{e.expense_name}</strong>
                 <strong style={{ color: 'var(--danger)' }}>{formatMoney(e.amount)}</strong>
-                <DeleteButton onDelete={() => remove(e)} />
+                <div className="item-actions">
+                  <EditButton onEdit={() => startEdit(e)} />
+                  <DeleteButton onDelete={() => remove(e)} />
+                </div>
               </div>
               <small>{(e.payment_method === 'cash' ? 'نقدي' : 'محفظة') + ' | ' + e.expense_date}</small>
               {e.notes ? <small>{e.notes}</small> : null}

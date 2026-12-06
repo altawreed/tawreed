@@ -2,9 +2,10 @@ import React, { useState } from 'react'
 import { useStore } from '../useStore.js'
 import { sortedDesc, getRow } from '../store.js'
 import { commit } from '../sync.js'
-import { formatMoney, paymentCashType, today } from '../calc.js'
-import { uuid } from '../ids.js'
+import { formatMoney, today } from '../calc.js'
+import { paymentChanges } from '../writes.js'
 import DeleteButton from '../components/DeleteButton.jsx'
+import EditButton from '../components/EditButton.jsx'
 import { deletePayment } from '../deletes.js'
 
 const EMPTY = () => ({ party_id: '', payment_type: 'receipt', amount: '', payment_method: 'cash', payment_date: today(), notes: '' })
@@ -12,47 +13,45 @@ const EMPTY = () => ({ party_id: '', payment_type: 'receipt', amount: '', paymen
 export default function Payments({ hidden }) {
   useStore()
   const [f, setF] = useState(EMPTY)
+  const [editing, setEditing] = useState(null)
   const [msg, setMsg] = useState({ text: '', type: '' })
   const parties = sortedDesc('parties')
   const rows = sortedDesc('payments')
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
 
+  function startEdit(p) {
+    setEditing(p)
+    setF({
+      party_id: p.party_id || '',
+      payment_type: p.payment_type || 'receipt',
+      amount: String(p.amount === null || p.amount === undefined ? '' : p.amount),
+      payment_method: p.payment_method || 'cash',
+      payment_date: p.payment_date || today(),
+      notes: p.notes || '',
+    })
+    setMsg({ text: '', type: '' })
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
+  function cancel() {
+    setEditing(null)
+    setF(EMPTY())
+    setMsg({ text: '', type: '' })
+  }
+
   async function save() {
     if (!f.party_id) return setMsg({ text: 'اختر الجهة', type: 'error' })
-    const amount = Number(f.amount || 0)
-    if (amount <= 0) return setMsg({ text: 'أدخل مبلغ صحيح', type: 'error' })
-    const date = f.payment_date || today()
-    const pay = {
-      id: uuid(),
-      party_id: f.party_id,
-      payment_type: f.payment_type,
-      amount,
-      payment_method: f.payment_method,
-      payment_date: date,
-      notes: f.notes.trim() || null,
-      created_at: new Date().toISOString(),
-    }
-    const tx = {
-      id: uuid(),
-      transaction_type: paymentCashType(pay.payment_type),
-      account_type: pay.payment_method,
-      amount,
-      transaction_date: date,
-      source_type: 'payment',
-      source_id: pay.id,
-      description: pay.payment_type === 'receipt' ? 'تحصيل من جهة' : 'دفع لجهة',
-      created_at: new Date().toISOString(),
-    }
-    await commit([
-      { table: 'payments', id: pay.id, op: 'put', data: pay },
-      { table: 'cash_transactions', id: tx.id, op: 'put', data: tx },
-    ])
-    setMsg({ text: 'تم حفظ الدفعة بنجاح', type: 'success' })
+    if (Number(f.amount || 0) <= 0) return setMsg({ text: 'أدخل مبلغ صحيح', type: 'error' })
+    const { changes } = paymentChanges(f, editing)
+    await commit(changes)
+    setMsg({ text: editing ? 'تم حفظ التعديل' : 'تم حفظ الدفعة بنجاح', type: 'success' })
+    setEditing(null)
     setF(EMPTY())
   }
 
   async function remove(p) {
     await deletePayment(p)
+    if (editing && editing.id === p.id) cancel()
     setMsg({ text: 'تم حذف الدفعة وحركة الخزنة', type: 'success' })
   }
 
@@ -63,7 +62,15 @@ export default function Payments({ hidden }) {
       </div>
 
       <div className="form-card">
-        <h3>تسجيل دفعة</h3>
+        <h3>{editing ? 'تعديل الدفعة' : 'تسجيل دفعة'}</h3>
+        {editing ? (
+          <div className="edit-bar">
+            <span>{'بتعدّل دفعة: ' + formatMoney(editing.amount)}</span>
+            <button className="btn btn-sm btn-secondary" onClick={cancel} type="button">
+              إلغاء التعديل
+            </button>
+          </div>
+        ) : null}
         <div className="form-grid">
           <div className="form-group">
             <label>الجهة *</label>
@@ -104,7 +111,7 @@ export default function Payments({ hidden }) {
           </div>
         </div>
         <button className="btn btn-primary" onClick={save} type="button">
-          حفظ الدفعة
+          {editing ? 'حفظ التعديل' : 'حفظ الدفعة'}
         </button>
         <p className={'message ' + msg.type}>{msg.text}</p>
       </div>
@@ -120,7 +127,10 @@ export default function Payments({ hidden }) {
                 <span className={'badge ' + (p.payment_type === 'receipt' ? 'badge-receipt' : 'badge-payment')}>
                   {p.payment_type === 'receipt' ? 'تحصيل' : 'دفع'}
                 </span>
-                <DeleteButton onDelete={() => remove(p)} />
+                <div className="item-actions">
+                  <EditButton onEdit={() => startEdit(p)} />
+                  <DeleteButton onDelete={() => remove(p)} />
+                </div>
               </div>
               <small>
                 {'الجهة: ' +

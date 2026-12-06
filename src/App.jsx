@@ -7,6 +7,7 @@ import Parties from './screens/Parties.jsx'
 import Invoices from './screens/Invoices.jsx'
 import Payments from './screens/Payments.jsx'
 import Expenses from './screens/Expenses.jsx'
+import Profit from './screens/Profit.jsx'
 import Cash from './screens/Cash.jsx'
 import { bootstrap, startAutoSync, subscribe as subSync, state, refreshConflicts } from './sync.js'
 import { liveCount } from './store.js'
@@ -55,6 +56,7 @@ export default function App() {
         <Invoices hidden={page !== 'invoices'} />
         <Payments hidden={page !== 'payments'} />
         <Expenses hidden={page !== 'expenses'} />
+        <Profit hidden={page !== 'profit'} />
         <Cash hidden={page !== 'cash'} />
       </main>
 

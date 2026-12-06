@@ -738,3 +738,113 @@ body {
 .load-title { font-size: 15px; font-weight: 700; color: var(--text); margin: 0; }
 .load-sub { font-size: 12px; color: var(--text-muted); margin: 0; }
 .load-state .btn { margin-top: 6px; min-width: 160px; }
+
+/* ===== إضافات: تعديل السجلات + رصيد الجهة + المخزون + الأرباح ===== */
+
+/* أزرار التعديل والحذف جنب بعض في صف السجل */
+.item .item-row .item-actions {
+    display: flex;
+    gap: 6px;
+    flex: 0 0 auto;
+}
+
+.item .item-row .btn-edit {
+    flex: 0 0 auto;
+    min-height: 40px;
+    min-width: 56px;
+    padding: 6px 12px;
+    border: 1px solid var(--primary);
+    background: transparent;
+    color: var(--primary);
+    border-radius: 10px;
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.item .item-row .btn-edit:active {
+    background: var(--primary);
+    color: #fff;
+}
+
+/* شريط بيقول بنعدّل إيه */
+.edit-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 14px;
+    padding: 8px 12px;
+    border-radius: 10px;
+    background: #e6fffa;
+    border: 1px solid var(--primary-light);
+    color: var(--primary-dark);
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.edit-bar .btn {
+    min-height: 36px;
+    padding: 4px 12px;
+    font-size: 12px;
+}
+
+/* سطر المخزون في قائمة المنتجات */
+.stock-line {
+    color: var(--primary);
+    font-weight: 700;
+}
+
+.stock-neg {
+    color: var(--danger);
+    font-weight: 700;
+}
+
+/* سطر رصيد الجهة */
+.bal-debit {
+    color: var(--danger);
+    font-weight: 700;
+}
+
+.bal-credit {
+    color: var(--primary);
+    font-weight: 700;
+}
+
+/* تقرير الأرباح */
+.period-tabs {
+    margin-bottom: 14px;
+    flex-wrap: wrap;
+    row-gap: 8px;
+}
+
+.profit-rows {
+    display: flex;
+    flex-direction: column;
+}
+
+.profit-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 9px 2px;
+    border-bottom: 1px solid var(--border);
+    font-size: 13px;
+    color: var(--text);
+}
+
+.profit-row:last-child {
+    border-bottom: none;
+}
+
+.profit-row strong {
+    white-space: nowrap;
+    font-size: 13px;
+}
+
+.stat-card.loss .stat-value {
+    color: var(--danger);
+}

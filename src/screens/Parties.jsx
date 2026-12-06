@@ -1,10 +1,11 @@
 import React, { useState } from 'react'
 import { useStore } from '../useStore.js'
-import { sortedDesc } from '../store.js'
+import { sortedDesc, list } from '../store.js'
 import { commit } from '../sync.js'
-import { formatMoney } from '../calc.js'
-import { uuid } from '../ids.js'
+import { formatMoney, partyBalance, balanceLabel } from '../calc.js'
+import { partyChanges } from '../writes.js'
 import DeleteButton from '../components/DeleteButton.jsx'
+import EditButton from '../components/EditButton.jsx'
 import { deleteParty } from '../deletes.js'
 
 const EMPTY = { name: '', party_type: 'customer', phone: '', address: '', opening_balance: '', balance_type: 'debit' }
@@ -12,32 +13,51 @@ const EMPTY = { name: '', party_type: 'customer', phone: '', address: '', openin
 export default function Parties({ hidden }) {
   useStore()
   const [f, setF] = useState(EMPTY)
+  const [editing, setEditing] = useState(null)
   const [filter, setFilter] = useState('all')
   const [msg, setMsg] = useState({ text: '', type: '' })
   const all = sortedDesc('parties')
   const rows = filter === 'all' ? all : all.filter((p) => p.party_type === filter)
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
 
+  // الرصيد = الافتتاحي + الفواتير − الدفعات
+  const invoices = list('invoices')
+  const payments = list('payments')
+  const balOf = (p) => partyBalance(p, invoices, payments)
+
+  function startEdit(p) {
+    setEditing(p)
+    setF({
+      name: p.name || '',
+      party_type: p.party_type || 'customer',
+      phone: p.phone || '',
+      address: p.address || '',
+      opening_balance: String(p.opening_balance === null || p.opening_balance === undefined ? '' : p.opening_balance),
+      balance_type: p.balance_type || 'debit',
+    })
+    setMsg({ text: '', type: '' })
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
+  function cancel() {
+    setEditing(null)
+    setF(EMPTY)
+    setMsg({ text: '', type: '' })
+  }
+
   async function save() {
     const name = f.name.trim()
     if (!name) return setMsg({ text: 'اكتب اسم الجهة', type: 'error' })
-    const row = {
-      id: uuid(),
-      name,
-      party_type: f.party_type,
-      phone: f.phone.trim() || null,
-      address: f.address.trim() || null,
-      opening_balance: Number(f.opening_balance || 0),
-      balance_type: f.balance_type,
-      created_at: new Date().toISOString(),
-    }
-    await commit([{ table: 'parties', id: row.id, op: 'put', data: row }])
-    setMsg({ text: 'تم حفظ الجهة بنجاح', type: 'success' })
+    const { changes } = partyChanges(f, editing)
+    await commit(changes)
+    setMsg({ text: editing ? 'تم حفظ التعديل' : 'تم حفظ الجهة بنجاح', type: 'success' })
+    setEditing(null)
     setF(EMPTY)
   }
 
   async function remove(p) {
     const r = await deleteParty(p)
+    if (editing && editing.id === p.id) cancel()
     setMsg(
       r && r.refused
         ? { text: 'مش ممكن تحذف جهة عليها فواتير أو دفعات', type: 'error' }
@@ -52,7 +72,15 @@ export default function Parties({ hidden }) {
       </div>
 
       <div className="form-card">
-        <h3>إضافة جهة جديدة</h3>
+        <h3>{editing ? 'تعديل الجهة' : 'إضافة جهة جديدة'}</h3>
+        {editing ? (
+          <div className="edit-bar">
+            <span>بتعدّل: {editing.name}</span>
+            <button className="btn btn-sm btn-secondary" onClick={cancel} type="button">
+              إلغاء التعديل
+            </button>
+          </div>
+        ) : null}
         <div className="form-grid">
           <div className="form-group">
             <label>اسم الجهة *</label>
@@ -86,7 +114,7 @@ export default function Parties({ hidden }) {
           </div>
         </div>
         <button className="btn btn-primary" onClick={save} type="button">
-          حفظ الجهة
+          {editing ? 'حفظ التعديل' : 'حفظ الجهة'}
         </button>
         <p className={'message ' + msg.type}>{msg.text}</p>
       </div>
@@ -105,23 +133,31 @@ export default function Parties({ hidden }) {
         </div>
         <div className="list-container">
           {rows.length === 0 && <p className="empty-msg">لا توجد جهات بعد</p>}
-          {rows.map((p) => (
-            <div className="item" key={p.id}>
-              <div className="item-row">
-                <strong>{p.name}</strong>
-                <span className={'badge ' + (p.party_type === 'factory' ? 'badge-factory' : 'badge-customer')}>
-                  {p.party_type === 'factory' ? 'مصنع' : 'عميل'}
-                </span>
-                <DeleteButton onDelete={() => remove(p)} />
+          {rows.map((p) => {
+            const bal = balOf(p)
+            const label = balanceLabel(bal)
+            return (
+              <div className="item" key={p.id}>
+                <div className="item-row">
+                  <strong>{p.name}</strong>
+                  <span className={'badge ' + (p.party_type === 'factory' ? 'badge-factory' : 'badge-customer')}>
+                    {p.party_type === 'factory' ? 'مصنع' : 'عميل'}
+                  </span>
+                  <div className="item-actions">
+                    <EditButton onEdit={() => startEdit(p)} />
+                    <DeleteButton onDelete={() => remove(p)} />
+                  </div>
+                </div>
+                <small>{(p.phone || 'لا يوجد هاتف') + (p.address ? ' | ' + p.address : '')}</small>
+                <small className={bal > 0 ? 'bal-debit' : bal < 0 ? 'bal-credit' : ''}>
+                  {'الرصيد: ' + formatMoney(Math.abs(bal)) + ' (' + label + ')'}
+                </small>
+                <small>
+                  {'رصيد افتتاحي: ' + formatMoney(p.opening_balance) + ' (' + (p.balance_type === 'debit' ? 'مدين' : 'دائن') + ')'}
+                </small>
               </div>
-              <small>
-                {(p.phone || 'لا يوجد هاتف') + (p.address ? ' | ' + p.address : '')}
-              </small>
-              <small>
-                {'رصيد افتتاحي: ' + formatMoney(p.opening_balance) + ' (' + (p.balance_type === 'debit' ? 'مدين' : 'دائن') + ')'}
-              </small>
-            </div>
-          ))}
+            )
+          })}
         </div>
       </div>
     </section>

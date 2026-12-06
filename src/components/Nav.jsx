@@ -7,6 +7,7 @@ export const PAGES = [
   { id: 'invoices', icon: '🧾', label: 'الفواتير' },
   { id: 'payments', icon: '💰', label: 'المدفوعات' },
   { id: 'expenses', icon: '📉', label: 'المصروفات' },
+  { id: 'profit', icon: '📈', label: 'الأرباح' },
   { id: 'cash', icon: '🏦', label: 'الخزنة' },
 ]
 

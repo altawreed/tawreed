@@ -2,12 +2,14 @@ import React, { useState } from 'react'
 import { useStore } from '../useStore.js'
 import { sortedDesc, list, getRow } from '../store.js'
 import { commit } from '../sync.js'
-import { formatMoney, invoiceTotals, cartonEquivalent, invoiceCashType, today, INVOICE_TYPES } from '../calc.js'
+import { formatMoney, invoiceTotals, today, INVOICE_TYPES } from '../calc.js'
+import { invoiceChanges } from '../writes.js'
 import { uuid } from '../ids.js'
 import DeleteButton from '../components/DeleteButton.jsx'
+import EditButton from '../components/EditButton.jsx'
 import { deleteInvoice } from '../deletes.js'
 
-const blankItem = () => ({ key: uuid(), product_id: '', quantity: '1', unit_type: 'carton', unit_price: '' })
+const blankItem = () => ({ key: uuid(), id: null, product_id: '', quantity: '1', unit_type: 'carton', unit_price: '', cost_price: 0 })
 const EMPTY_HEAD = () => ({
   invoice_number: '',
   invoice_type: 'purchase',
@@ -22,6 +24,7 @@ export default function Invoices({ hidden }) {
   useStore()
   const [head, setHead] = useState(EMPTY_HEAD)
   const [items, setItems] = useState([blankItem()])
+  const [editing, setEditing] = useState(null)
   const [msg, setMsg] = useState({ text: '', type: '' })
 
   const products = sortedDesc('products')
@@ -54,72 +57,62 @@ export default function Invoices({ hidden }) {
     setItem(key, { unit_type: unit, ...(price === null || price === undefined ? {} : { unit_price: String(price) }) })
   }
 
+  function startEdit(inv) {
+    const its = list('invoice_items').filter((it) => it.invoice_id === inv.id)
+    setEditing(inv)
+    setHead({
+      invoice_number: inv.invoice_number || '',
+      invoice_type: inv.invoice_type || 'purchase',
+      party_id: inv.party_id || '',
+      invoice_date: inv.invoice_date || today(),
+      discount: String(inv.discount === null || inv.discount === undefined ? 0 : inv.discount),
+      paid: String(inv.paid === null || inv.paid === undefined ? 0 : inv.paid),
+      notes: inv.notes || '',
+    })
+    setItems(
+      its.length
+        ? its.map((it) => ({
+            key: it.id,
+            id: it.id,
+            product_id: it.product_id,
+            quantity: String(it.quantity === null || it.quantity === undefined ? '' : it.quantity),
+            unit_type: it.unit_type || 'carton',
+            unit_price: String(it.unit_price === null || it.unit_price === undefined ? '' : it.unit_price),
+            cost_price: Number(it.cost_price || 0),
+          }))
+        : [blankItem()]
+    )
+    setMsg({ text: '', type: '' })
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
+  function cancel() {
+    setEditing(null)
+    setHead(EMPTY_HEAD())
+    setItems([blankItem()])
+    setMsg({ text: '', type: '' })
+  }
+
   async function save() {
     const number = head.invoice_number.trim()
     if (!number) return setMsg({ text: 'اكتب رقم الفاتورة', type: 'error' })
     if (items.length === 0) return setMsg({ text: 'أضف بند واحد على الأقل', type: 'error' })
-
-    const built = []
     for (const row of items) {
-      const qty = Number(row.quantity || 0)
-      const price = Number(row.unit_price || 0)
-      if (!row.product_id || qty <= 0) return setMsg({ text: 'تأكد من اختيار المنتج والكمية في كل بند', type: 'error' })
-      const p = products.find((x) => x.id === row.product_id)
-      built.push({
-        id: uuid(),
-        product_id: row.product_id,
-        quantity: qty,
-        unit_type: row.unit_type,
-        unit_price: price,
-        carton_equivalent: cartonEquivalent(qty, row.unit_type, p ? p.units_per_carton : 12),
-        total: qty * price,
-        cost_price: 0,
-      })
-    }
-
-    const invoiceDate = head.invoice_date || today()
-    const discount = Number(head.discount || 0)
-    const paid = Number(head.paid || 0)
-    const inv = {
-      id: uuid(),
-      invoice_number: number,
-      invoice_type: head.invoice_type,
-      party_id: head.party_id || null,
-      invoice_date: invoiceDate,
-      subtotal: totals.subtotal,
-      discount,
-      total: totals.total,
-      paid,
-      notes: head.notes.trim() || null,
-      created_at: new Date().toISOString(),
-    }
-
-    const changes = [{ table: 'invoices', id: inv.id, op: 'put', data: inv }]
-    for (const it of built) changes.push({ table: 'invoice_items', id: it.id, op: 'put', data: { ...it, invoice_id: inv.id } })
-    // حركة خزنة لو فيه مبلغ مدفوع (زي الأصل: الحساب النقدي دايمًا)
-    if (paid > 0) {
-      const tx = {
-        id: uuid(),
-        transaction_type: invoiceCashType(inv.invoice_type),
-        account_type: 'cash',
-        amount: paid,
-        transaction_date: invoiceDate,
-        source_type: 'invoice',
-        source_id: inv.id,
-        description: 'دفعة على فاتورة ' + number,
-        created_at: new Date().toISOString(),
+      if (!row.product_id || Number(row.quantity || 0) <= 0) {
+        return setMsg({ text: 'تأكد من اختيار المنتج والكمية في كل بند', type: 'error' })
       }
-      changes.push({ table: 'cash_transactions', id: tx.id, op: 'put', data: tx })
     }
-
+    const { changes } = invoiceChanges(head, items, products, editing)
     await commit(changes)
-    setMsg({ text: 'تم حفظ الفاتورة بنجاح', type: 'success' })
+    setMsg({ text: editing ? 'تم حفظ التعديل' : 'تم حفظ الفاتورة بنجاح', type: 'success' })
+    setEditing(null)
     setHead(EMPTY_HEAD())
     setItems([blankItem()])
   }
 
   async function remove(inv) {
     const r = await deleteInvoice(inv)
+    if (editing && editing.id === inv.id) cancel()
     setMsg({ text: 'تم حذف الفاتورة وبنودها' + (r.cash ? ' وحركة الخزنة' : ''), type: 'success' })
   }
 
@@ -130,7 +123,15 @@ export default function Invoices({ hidden }) {
       </div>
 
       <div className="form-card">
-        <h3>إنشاء فاتورة جديدة</h3>
+        <h3>{editing ? 'تعديل الفاتورة ' + editing.invoice_number : 'إنشاء فاتورة جديدة'}</h3>
+        {editing ? (
+          <div className="edit-bar">
+            <span>{'بتعدّل الفاتورة رقم ' + editing.invoice_number}</span>
+            <button className="btn btn-sm btn-secondary" onClick={cancel} type="button">
+              إلغاء التعديل
+            </button>
+          </div>
+        ) : null}
         <div className="form-grid">
           <div className="form-group">
             <label>رقم الفاتورة *</label>
@@ -235,7 +236,7 @@ export default function Invoices({ hidden }) {
         </div>
 
         <button className="btn btn-primary" onClick={save} type="button">
-          حفظ الفاتورة
+          {editing ? 'حفظ التعديل' : 'حفظ الفاتورة'}
         </button>
         <p className={'message ' + msg.type}>{msg.text}</p>
       </div>
@@ -251,11 +252,12 @@ export default function Invoices({ hidden }) {
                 <span className={'badge ' + (String(inv.invoice_type).includes('sale') ? 'badge-sale' : 'badge-purchase')}>
                   {INVOICE_TYPES[inv.invoice_type] || inv.invoice_type}
                 </span>
-                <DeleteButton onDelete={() => remove(inv)} />
+                <div className="item-actions">
+                  <EditButton onEdit={() => startEdit(inv)} />
+                  <DeleteButton onDelete={() => remove(inv)} />
+                </div>
               </div>
-              <small>
-                {'الجهة: ' + (getRow('parties', inv.party_id)?.name || '—') + ' | التاريخ: ' + inv.invoice_date}
-              </small>
+              <small>{'الجهة: ' + (getRow('parties', inv.party_id)?.name || '—') + ' | التاريخ: ' + inv.invoice_date}</small>
               <small>
                 {'الإجمالي: ' +
                   formatMoney(inv.total) +

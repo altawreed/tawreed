@@ -1,10 +1,11 @@
 import React, { useState } from 'react'
 import { useStore } from '../useStore.js'
-import { sortedDesc } from '../store.js'
+import { sortedDesc, list } from '../store.js'
 import { commit } from '../sync.js'
-import { formatMoney } from '../calc.js'
-import { uuid } from '../ids.js'
+import { formatMoney, formatQty, productStock } from '../calc.js'
+import { productChanges } from '../writes.js'
 import DeleteButton from '../components/DeleteButton.jsx'
+import EditButton from '../components/EditButton.jsx'
 import { deleteProduct } from '../deletes.js'
 
 const EMPTY = { name: '', code: '', carton_price: '', unit_price: '', units_per_carton: '12', opening_quantity: '' }
@@ -12,30 +13,50 @@ const EMPTY = { name: '', code: '', carton_price: '', unit_price: '', units_per_
 export default function Products({ hidden }) {
   useStore()
   const [f, setF] = useState(EMPTY)
+  const [editing, setEditing] = useState(null)
   const [msg, setMsg] = useState({ text: '', type: '' })
   const rows = sortedDesc('products')
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
 
+  // المخزون: الافتتاحي + المشتريات − المبيعات (بالكرتونة)
+  const items = list('invoice_items')
+  const typeOf = {}
+  list('invoices').forEach((i) => (typeOf[i.id] = i.invoice_type))
+  const stockOf = (p) => productStock(p, items, (id) => typeOf[id])
+
+  function startEdit(p) {
+    setEditing(p)
+    setF({
+      name: p.name || '',
+      code: p.code || '',
+      carton_price: String(p.carton_price === null || p.carton_price === undefined ? '' : p.carton_price),
+      unit_price: String(p.unit_price === null || p.unit_price === undefined ? '' : p.unit_price),
+      units_per_carton: String(p.units_per_carton || 12),
+      opening_quantity: String(p.opening_quantity === null || p.opening_quantity === undefined ? '' : p.opening_quantity),
+    })
+    setMsg({ text: '', type: '' })
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
+  function cancel() {
+    setEditing(null)
+    setF(EMPTY)
+    setMsg({ text: '', type: '' })
+  }
+
   async function save() {
     const name = f.name.trim()
     if (!name) return setMsg({ text: 'اكتب اسم المنتج', type: 'error' })
-    const row = {
-      id: uuid(),
-      name,
-      code: f.code.trim() || null,
-      carton_price: Number(f.carton_price || 0),
-      unit_price: Number(f.unit_price || 0),
-      units_per_carton: Number(f.units_per_carton || 12),
-      opening_quantity: Number(f.opening_quantity || 0),
-      created_at: new Date().toISOString(),
-    }
-    await commit([{ table: 'products', id: row.id, op: 'put', data: row }])
-    setMsg({ text: 'تم حفظ المنتج بنجاح', type: 'success' })
+    const { changes } = productChanges(f, editing)
+    await commit(changes)
+    setMsg({ text: editing ? 'تم حفظ التعديل' : 'تم حفظ المنتج بنجاح', type: 'success' })
+    setEditing(null)
     setF(EMPTY)
   }
 
   async function remove(p) {
     const r = await deleteProduct(p)
+    if (editing && editing.id === p.id) cancel()
     setMsg(
       r && r.refused
         ? { text: 'مش ممكن تحذف صنف داخل في فاتورة', type: 'error' }
@@ -50,7 +71,15 @@ export default function Products({ hidden }) {
       </div>
 
       <div className="form-card">
-        <h3>إضافة منتج جديد</h3>
+        <h3>{editing ? 'تعديل المنتج' : 'إضافة منتج جديد'}</h3>
+        {editing ? (
+          <div className="edit-bar">
+            <span>بتعدّل: {editing.name}</span>
+            <button className="btn btn-sm btn-secondary" onClick={cancel} type="button">
+              إلغاء التعديل
+            </button>
+          </div>
+        ) : null}
         <div className="form-grid">
           <div className="form-group">
             <label>اسم المنتج *</label>
@@ -78,7 +107,7 @@ export default function Products({ hidden }) {
           </div>
         </div>
         <button className="btn btn-primary" onClick={save} type="button">
-          حفظ المنتج
+          {editing ? 'حفظ التعديل' : 'حفظ المنتج'}
         </button>
         <p className={'message ' + msg.type}>{msg.text}</p>
       </div>
@@ -87,21 +116,36 @@ export default function Products({ hidden }) {
         <h3>قائمة المنتجات</h3>
         <div className="list-container">
           {rows.length === 0 && <p className="empty-msg">لا توجد منتجات بعد</p>}
-          {rows.map((p) => (
-            <div className="item" key={p.id}>
-              <div className="item-row">
-                <strong>{p.name}</strong>
-                {p.code ? <small>كود: {p.code}</small> : null}
-                <DeleteButton onDelete={() => remove(p)} />
+          {rows.map((p) => {
+            const stock = stockOf(p)
+            const upc = Number(p.units_per_carton || 12) || 12
+            return (
+              <div className="item" key={p.id}>
+                <div className="item-row">
+                  <strong>{p.name}</strong>
+                  {p.code ? <small>كود: {p.code}</small> : null}
+                  <div className="item-actions">
+                    <EditButton onEdit={() => startEdit(p)} />
+                    <DeleteButton onDelete={() => remove(p)} />
+                  </div>
+                </div>
+                <small>
+                  {'سعر الكرتونة: ' + formatMoney(p.carton_price) + ' | سعر الوحدة: ' + formatMoney(p.unit_price)}
+                </small>
+                <small>
+                  {'وحدات/كرتونة: ' + upc + ' | رصيد افتتاحي: ' + formatQty(p.opening_quantity)}
+                </small>
+                <small className={stock < 0 ? 'stock-neg' : 'stock-line'}>
+                  {'المخزون الحالي: ' +
+                    formatQty(stock) +
+                    ' كرتونة = ' +
+                    formatQty(stock * upc) +
+                    ' قطعة' +
+                    (stock < 0 ? ' (أقل من صفر)' : '')}
+                </small>
               </div>
-              <small>
-                {'سعر الكرتونة: ' + formatMoney(p.carton_price) + ' | سعر الوحدة: ' + formatMoney(p.unit_price)}
-              </small>
-              <small>
-                {'وحدات/كرتونة: ' + (p.units_per_carton || 12) + ' | رصيد افتتاحي: ' + (p.opening_quantity || 0)}
-              </small>
-            </div>
-          ))}
+            )
+          })}
         </div>
       </div>
     </section>
