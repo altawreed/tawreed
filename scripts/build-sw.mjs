@@ -5,7 +5,7 @@ import path from 'node:path'
 import crypto from 'node:crypto'
 
 const DIST = path.resolve('dist')
-const SKIP = new Set(['sw.js'])
+const SKIP = new Set(['sw.js', '_headers', '_redirects'])
 
 function walk(dir, base = '') {
   const out = []
@@ -14,7 +14,8 @@ function walk(dir, base = '') {
     const rel = base ? base + '/' + name : name
     const st = fs.statSync(full)
     if (st.isDirectory()) out.push(...walk(full, rel))
-    else if (!SKIP.has(rel)) out.push(rel)
+    // ملف الـAPK كبير ومش جزء من قوقعة التطبيق: مش بنحطه في الكاش
+    else if (!SKIP.has(rel) && !rel.endsWith('.apk')) out.push(rel)
   }
   return out
 }
@@ -53,6 +54,9 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(req.url)
   // أي حاجة بره الموقع (الـWorker بتاع المزامنة) بتعدي على الشبكة زي ما هي
   if (url.origin !== self.location.origin) return
+
+  // تحميل الـAPK: شبكة على طول، من غير كاش
+  if (url.pathname.endsWith('.apk')) return
 
   // الصفحة: الشبكة الأول (عشان النشر الجديد يوصل)، ولو مفيش نت نرجع النسخة المحفوظة
   if (req.mode === 'navigate') {
