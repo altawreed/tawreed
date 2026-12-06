@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">توريد</string>
+    <string name="title_activity_main">توريد</string>
+    <string name="package_name">com.altawreed.tawreed</string>
+    <string name="custom_url_scheme">com.altawreed.tawreed</string>
+</resources>

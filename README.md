@@ -36,3 +36,61 @@ npm test         # اختبارات الحسابات
 ## الموقع
 
 https://tawreed-xjn.pages.dev
+
+## تطبيق أندرويد
+
+التطبيق مغلّف بـ Capacitor: واجهة React كما هي داخل WebView، مع هيكل Kotlin رقيق
+في `android/`. معرّف الحزمة `com.altawreed.tawreed`، والاسم على الشاشة «توريد».
+
+```bash
+npm install
+npm run build                 # الواجهة → dist/
+npx cap sync android          # نسخ dist إلى android/app/src/main/assets/public
+cd android && ./gradlew assembleRelease
+```
+
+### التوقيع
+
+مفتاح الإصدار **لا يُرفع على المستودع** (`keystore.properties` و`*.jks` في
+`.gitignore`). محلياً: انسخ `android/keystore.properties.example` إلى
+`android/keystore.properties` واكتب فيه مسار الملف وكلمة المرور.
+
+التوقيع النهائي بـ `apksigner` مع v1+v2+v3 (Gradle ينتج v1+v2 فقط):
+
+```bash
+apksigner sign --ks supply-release.jks --ks-key-alias supply \
+  --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true \
+  --out Tawreed-1.0.0.apk app/build/outputs/apk/release/app-release.apk
+apksigner verify --print-certs -v Tawreed-1.0.0.apk
+```
+
+`Integrity.kt` يتحقق من بصمة شهادة التوقيع عند الإقلاع؛ أي نسخة مُعاد توقيعها
+بمفتاح آخر تتوقف. هذا يرفع كلفة التلاعب ولا يمنع الهندسة العكسية.
+
+في GitHub Actions: الأسرار `KEYSTORE_BASE64` و`KEYSTORE_PASSWORD` و`KEY_ALIAS`
+و`KEY_PASSWORD`، وسير العمل يبني ويوقّع عند إنشاء وسم `v*`.
+
+### تحديث الواجهة عن بعد (OTA)
+
+الواجهة المدمجة في الـAPK هي الأساس. `src/ota.js` يقرأ
+`ota/manifest.json` من فرع `main`، وينزّل الحزمة، ويتحقق من بصمة SHA-256،
+ثم يطبّقها؛ ولو لم تبدأ الحزمة الجديدة يرجع المحرّك للحزمة السابقة.
+
+```bash
+npm run build
+npm run ota:pack -- 1.0.0-ui.2      # → ota/tawreed-1.0.0-ui.2.zip + ota/manifest.json
+```
+
+ارفع ملف الـzip على إصدار GitHub جديد (وسم `ota-<version>`) وضع رابطه في
+`ota/manifest.json`، ثم ادفع الملف. لا حاجة لبناء APK جديد لتحديث الواجهة.
+
+### تنزيل الملفات (إكسل/CSV/JSON)
+
+`DownloadBridge.kt` يعترض روابط `blob:` و`data:` و`<a download>` ويكتب الملف في
+مجلد التنزيلات عبر MediaStore. من الواجهة:
+
+```js
+window.AndroidDownload.saveBase64(name, mime, base64)  // → true بعد الكتابة
+window.AndroidDownload.saveText(name, mime, text)      // → true بعد الكتابة
+window.AndroidDownload.notify(message)
+```
