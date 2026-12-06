@@ -13,17 +13,18 @@
     "android:apk": "cd android && ./gradlew assembleRelease"
   },
   "dependencies": {
-    "react": "18.3.1",
-    "react-dom": "18.3.1",
-    "xlsx": "^0.18.5",
     "@capacitor/android": "^7.6.11",
     "@capacitor/cli": "^7.6.11",
     "@capacitor/core": "^7.6.11",
-    "@capgo/capacitor-updater": "^7.53.0"
+    "@capgo/capacitor-updater": "^7.53.0",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "xlsx": "^0.18.5"
   },
   "devDependencies": {
     "@vitejs/plugin-react": "4.3.4",
-    "vite": "5.4.11",
-    "jszip": "^3.10.2"
+    "jszip": "^3.10.2",
+    "puppeteer-core": "^23.11.1",
+    "vite": "5.4.11"
   }
 }

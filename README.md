@@ -94,3 +94,14 @@ window.AndroidDownload.saveBase64(name, mime, base64)  // → true بعد الك
 window.AndroidDownload.saveText(name, mime, text)      // → true بعد الكتابة
 window.AndroidDownload.notify(message)
 ```
+### اختبار المقاسات
+
+سكربتان يقيسان الواجهة على مقاسات شاشات أندرويد مختلفة (يحتاجان Chrome مثبّتاً):
+
+```bash
+npm run build
+node scripts/layout-probe.mjs   # 320 / 360 / 393 / 411 / 480 / 800 عرضاً + لقطات
+node scripts/tab-probe.mjs      # كل تبويب على 320 و480
+```
+
+يخرجان بعدد العناصر الخارجة عن العرض وعدد أهداف اللمس الأصغر من 40px، ويحفظان اللقطات.
