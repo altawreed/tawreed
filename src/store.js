@@ -87,6 +87,13 @@ export async function meta(k) {
   return m ? m.v : null
 }
 
+// عدد السجلات الظاهرة (من غير المحذوف)
+export function liveCount() {
+  let n = 0
+  for (const t of TABLES) n += list(t).length
+  return n
+}
+
 export function counts() {
   const parties = list('parties')
   return {

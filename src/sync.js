@@ -1,7 +1,7 @@
 // طبقة المزامنة: IndexedDB هو المصدر، والـoutbox بيتفضّى للسحابة لما النت يرجع.
 // كل تغيير بيتسجل بصف مستقل (table, id) مع updatedAt — آخر كتابة بتغلب (LWW) على السيرفر.
 import { allOut, putOut, dropOut, outCount, metaGet, metaPut, clearRecs, commitTx } from './db.js'
-import { applyServerRows, applyLocalRows, loadAll, notify } from './store.js'
+import { applyServerRows, applyLocalRows, loadAll, notify, liveCount } from './store.js'
 import { base, syncUrl, APP_KEY, WORKSPACE } from './api.js'
 
 const now = () => new Date().toISOString()
@@ -163,11 +163,11 @@ export async function pullAll(progress) {
       total += changes.length
       if (progress) progress(total)
     }
-    const next = typeof j.seq === 'number' ? j.seq : cursor
-    if (!changes.length || next <= cursor) {
-      cursor = next
-      break
-    }
+    // الـWorker بيرجّع seq=0 لما مفيش تغييرات، فمينفعش ناخد الرقم ده على إنه المؤشر
+    // وإلا المؤشر يرجع صفر كل مرة ونسحب كل حاجة من الأول. بنحرّك المؤشر لفوق بس.
+    if (!changes.length) break
+    const next = typeof j.seq === 'number' && j.seq > cursor ? j.seq : cursor
+    if (next <= cursor) break
     cursor = next
     await metaPut('cursor', cursor)
   }
@@ -193,17 +193,26 @@ export async function syncNow() {
 
 /* ---------- أول تشغيل على جهاز جديد: تنزيل مُصفَّح مع تقدم ---------- */
 export async function bootstrap() {
-  const local = await loadAll()
-  if (local) return local
+  // بنحمّل المحلي الأول (عشان الشاشة تفتح فورًا)، وبعدين بنسحب من السيرفر كل مرة —
+  // مش بس أول مرة — عشان أي جهاز يشوف اللي اتسجل من جهاز تاني.
+  await loadAll()
   try {
     emit({ downloading: 0 })
-    await pullAll((n) => emit({ downloading: n }))
+    let got = await pullAll((n) => emit({ downloading: n }))
+    // تصحيح ذاتي: لو مفيش ولا سجل ظاهر والمؤشر مش صفر، يبقى المؤشر سابق للبيانات
+    // (مساحة متصفح اتمسحت أو جهاز جديد بنفس المؤشر) — نرجّعه للصفر ونسحب تاني.
+    if (!got && liveCount() === 0) {
+      const cur = (await metaGet('cursor'))?.v || 0
+      if (cur > 0) {
+        await metaPut('cursor', 0)
+        got = await pullAll((n) => emit({ downloading: n }))
+      }
+    }
     emit({ downloading: 0 })
-    return await loadAll()
   } catch (e) {
     emit({ downloading: 0 })
   }
-  return 0
+  return liveCount()
 }
 
 export async function hardReset() {
@@ -223,7 +232,13 @@ export function startAutoSync() {
   started = true
   window.addEventListener('online', () => {
     emit({ online: true, error: '' })
-    flushOutbox(true).catch(() => {})
+    syncNow().catch(() => {})
+  })
+  // رجوع للتطبيق بعد ما كان في الخلفية: نسحب الجديد
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible') return
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return
+    syncNow().catch(() => {})
   })
   window.addEventListener('offline', () => emit({ online: false }))
   // مؤقت 30 ثانية لو في معلّق
