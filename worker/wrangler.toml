@@ -1,0 +1,12 @@
+name = "tawreed-api"
+main = "index.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[vars]
+APP_KEY = "9c1e7a4b2d8f6035a7c2e9b4d1f80735"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "tawreed-db"
+database_id = "PENDING"
