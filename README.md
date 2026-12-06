@@ -35,4 +35,4 @@ npm test         # اختبارات الحسابات
 
 ## الموقع
 
-https://tawreed.pages.dev
+https://tawreed-xjn.pages.dev
