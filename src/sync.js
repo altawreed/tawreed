@@ -172,6 +172,8 @@ export async function pullAll(progress) {
     await metaPut('cursor', cursor)
   }
   await metaPut('cursor', cursor)
+  // السحب الناجح كمان بيعتبر مزامنة: المؤشر بيقول متزامن بدل جاهز
+  emit({ online: true, error: '', lastAt: new Date().toTimeString().slice(0, 5) })
   return total
 }
 
