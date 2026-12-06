@@ -3,6 +3,8 @@ import { useStore } from '../useStore.js'
 import { list, sortedDesc, getRow } from '../store.js'
 import { commit } from '../sync.js'
 import { formatMoney, accountBalance } from '../calc.js'
+import DeleteButton from '../components/DeleteButton.jsx'
+import { deleteCashTx } from '../deletes.js'
 
 const opening = (acc) => Number(getRow('opening_balances', acc)?.amount || 0)
 
@@ -23,6 +25,11 @@ export default function Cash({ hidden }) {
       { table: 'opening_balances', id: 'wallet', op: 'put', data: { id: 'wallet', account_type: 'wallet', amount: Number(f.wallet || 0), created_at: now } },
     ])
     setMsg({ text: 'تم حفظ الأرصدة الافتتاحية', type: 'success' })
+  }
+
+  async function removeTx(t) {
+    await deleteCashTx(t)
+    setMsg({ text: 'تم حذف الحركة', type: 'success' })
   }
 
   return (
@@ -77,6 +84,7 @@ export default function Cash({ hidden }) {
                 <span className={'badge ' + (t.transaction_type === 'income' ? 'badge-receipt' : 'badge-payment')}>
                   {t.transaction_type === 'income' ? 'وارد' : 'صادر'}
                 </span>
+                <DeleteButton onDelete={() => removeTx(t)} />
               </div>
               <small>
                 {(t.account_type === 'cash' ? 'خزنة' : 'محفظة') + ' | ' + formatMoney(t.amount) + ' | ' + t.transaction_date}

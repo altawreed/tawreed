@@ -680,3 +680,28 @@ body {
 /* إصلاح 360px: صفوف بنود الفاتورة والاختيارات كانت بتفرط 5px بره الشاشة */
 .invoice-item-row > * { min-width: 0; }
 .invoice-totals { flex-wrap: wrap; gap: 6px 24px; }
+
+/* زرار الحذف في صفوف السجلات (إضافة): واضح، بإطار أحمر، وارتفاع 40px للمس */
+.item .item-row .btn-del {
+    flex: 0 0 auto;
+    min-height: 40px;
+    min-width: 56px;
+    padding: 6px 12px;
+    border: 1px solid var(--danger);
+    background: transparent;
+    color: var(--danger);
+    border-radius: 10px;
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.item .item-row .btn-del.armed {
+    background: var(--danger);
+    color: #fff;
+}
+
+.item .item-row .btn-del:disabled {
+    opacity: .5;
+}

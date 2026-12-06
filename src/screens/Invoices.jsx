@@ -4,6 +4,8 @@ import { sortedDesc, list, getRow } from '../store.js'
 import { commit } from '../sync.js'
 import { formatMoney, invoiceTotals, cartonEquivalent, invoiceCashType, today, INVOICE_TYPES } from '../calc.js'
 import { uuid } from '../ids.js'
+import DeleteButton from '../components/DeleteButton.jsx'
+import { deleteInvoice } from '../deletes.js'
 
 const blankItem = () => ({ key: uuid(), product_id: '', quantity: '1', unit_type: 'carton', unit_price: '' })
 const EMPTY_HEAD = () => ({
@@ -114,6 +116,11 @@ export default function Invoices({ hidden }) {
     setMsg({ text: 'تم حفظ الفاتورة بنجاح', type: 'success' })
     setHead(EMPTY_HEAD())
     setItems([blankItem()])
+  }
+
+  async function remove(inv) {
+    const r = await deleteInvoice(inv)
+    setMsg({ text: 'تم حذف الفاتورة وبنودها' + (r.cash ? ' وحركة الخزنة' : ''), type: 'success' })
   }
 
   return (
@@ -244,6 +251,7 @@ export default function Invoices({ hidden }) {
                 <span className={'badge ' + (String(inv.invoice_type).includes('sale') ? 'badge-sale' : 'badge-purchase')}>
                   {INVOICE_TYPES[inv.invoice_type] || inv.invoice_type}
                 </span>
+                <DeleteButton onDelete={() => remove(inv)} />
               </div>
               <small>
                 {'الجهة: ' + (getRow('parties', inv.party_id)?.name || '—') + ' | التاريخ: ' + inv.invoice_date}

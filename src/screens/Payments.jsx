@@ -4,6 +4,8 @@ import { sortedDesc, getRow } from '../store.js'
 import { commit } from '../sync.js'
 import { formatMoney, paymentCashType, today } from '../calc.js'
 import { uuid } from '../ids.js'
+import DeleteButton from '../components/DeleteButton.jsx'
+import { deletePayment } from '../deletes.js'
 
 const EMPTY = () => ({ party_id: '', payment_type: 'receipt', amount: '', payment_method: 'cash', payment_date: today(), notes: '' })
 
@@ -47,6 +49,11 @@ export default function Payments({ hidden }) {
     ])
     setMsg({ text: 'تم حفظ الدفعة بنجاح', type: 'success' })
     setF(EMPTY())
+  }
+
+  async function remove(p) {
+    await deletePayment(p)
+    setMsg({ text: 'تم حذف الدفعة وحركة الخزنة', type: 'success' })
   }
 
   return (
@@ -113,6 +120,7 @@ export default function Payments({ hidden }) {
                 <span className={'badge ' + (p.payment_type === 'receipt' ? 'badge-receipt' : 'badge-payment')}>
                   {p.payment_type === 'receipt' ? 'تحصيل' : 'دفع'}
                 </span>
+                <DeleteButton onDelete={() => remove(p)} />
               </div>
               <small>
                 {'الجهة: ' +

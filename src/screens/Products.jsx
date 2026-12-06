@@ -4,6 +4,8 @@ import { sortedDesc } from '../store.js'
 import { commit } from '../sync.js'
 import { formatMoney } from '../calc.js'
 import { uuid } from '../ids.js'
+import DeleteButton from '../components/DeleteButton.jsx'
+import { deleteProduct } from '../deletes.js'
 
 const EMPTY = { name: '', code: '', carton_price: '', unit_price: '', units_per_carton: '12', opening_quantity: '' }
 
@@ -30,6 +32,15 @@ export default function Products({ hidden }) {
     await commit([{ table: 'products', id: row.id, op: 'put', data: row }])
     setMsg({ text: 'تم حفظ المنتج بنجاح', type: 'success' })
     setF(EMPTY)
+  }
+
+  async function remove(p) {
+    const r = await deleteProduct(p)
+    setMsg(
+      r && r.refused
+        ? { text: 'مش ممكن تحذف صنف داخل في فاتورة', type: 'error' }
+        : { text: 'تم حذف المنتج', type: 'success' }
+    )
   }
 
   return (
@@ -81,6 +92,7 @@ export default function Products({ hidden }) {
               <div className="item-row">
                 <strong>{p.name}</strong>
                 {p.code ? <small>كود: {p.code}</small> : null}
+                <DeleteButton onDelete={() => remove(p)} />
               </div>
               <small>
                 {'سعر الكرتونة: ' + formatMoney(p.carton_price) + ' | سعر الوحدة: ' + formatMoney(p.unit_price)}

@@ -4,6 +4,8 @@ import { sortedDesc } from '../store.js'
 import { commit } from '../sync.js'
 import { formatMoney, today } from '../calc.js'
 import { uuid } from '../ids.js'
+import DeleteButton from '../components/DeleteButton.jsx'
+import { deleteExpense } from '../deletes.js'
 
 const EMPTY = () => ({ expense_name: '', amount: '', payment_method: 'cash', expense_date: today(), notes: '' })
 
@@ -46,6 +48,11 @@ export default function Expenses({ hidden }) {
     ])
     setMsg({ text: 'تم حفظ المصروف بنجاح', type: 'success' })
     setF(EMPTY())
+  }
+
+  async function remove(e) {
+    await deleteExpense(e)
+    setMsg({ text: 'تم حذف المصروف وحركة الخزنة', type: 'success' })
   }
 
   return (
@@ -96,6 +103,7 @@ export default function Expenses({ hidden }) {
               <div className="item-row">
                 <strong>{e.expense_name}</strong>
                 <strong style={{ color: 'var(--danger)' }}>{formatMoney(e.amount)}</strong>
+                <DeleteButton onDelete={() => remove(e)} />
               </div>
               <small>{(e.payment_method === 'cash' ? 'نقدي' : 'محفظة') + ' | ' + e.expense_date}</small>
               {e.notes ? <small>{e.notes}</small> : null}

@@ -4,6 +4,8 @@ import { sortedDesc } from '../store.js'
 import { commit } from '../sync.js'
 import { formatMoney } from '../calc.js'
 import { uuid } from '../ids.js'
+import DeleteButton from '../components/DeleteButton.jsx'
+import { deleteParty } from '../deletes.js'
 
 const EMPTY = { name: '', party_type: 'customer', phone: '', address: '', opening_balance: '', balance_type: 'debit' }
 
@@ -32,6 +34,15 @@ export default function Parties({ hidden }) {
     await commit([{ table: 'parties', id: row.id, op: 'put', data: row }])
     setMsg({ text: 'تم حفظ الجهة بنجاح', type: 'success' })
     setF(EMPTY)
+  }
+
+  async function remove(p) {
+    const r = await deleteParty(p)
+    setMsg(
+      r && r.refused
+        ? { text: 'مش ممكن تحذف جهة عليها فواتير أو دفعات', type: 'error' }
+        : { text: 'تم حذف الجهة', type: 'success' }
+    )
   }
 
   return (
@@ -101,6 +112,7 @@ export default function Parties({ hidden }) {
                 <span className={'badge ' + (p.party_type === 'factory' ? 'badge-factory' : 'badge-customer')}>
                   {p.party_type === 'factory' ? 'مصنع' : 'عميل'}
                 </span>
+                <DeleteButton onDelete={() => remove(p)} />
               </div>
               <small>
                 {(p.phone || 'لا يوجد هاتف') + (p.address ? ' | ' + p.address : '')}
