@@ -9,4 +9,4 @@ APP_KEY = "9c1e7a4b2d8f6035a7c2e9b4d1f80735"
 [[d1_databases]]
 binding = "DB"
 database_name = "tawreed-db"
-database_id = "PENDING"
+database_id = "0297ecac-b0f1-4859-b0bf-8d37431a88e8"
