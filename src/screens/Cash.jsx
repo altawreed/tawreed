@@ -15,15 +15,25 @@ export default function Cash({ hidden }) {
   const wallet = accountBalance(opening('wallet'), txs, 'wallet')
   const recent = sortedDesc('cash_transactions').slice(0, 50)
 
-  const [f, setF] = useState({ cash: String(opening('cash') || ''), wallet: String(opening('wallet') || '') })
+  // القيم بتتقرا من المخزن وقت العرض، عشان لو الشاشة اترسمت قبل ما البيانات توصل
+  // ما نكتبش صفر فوق الرصيد المحفوظ.
+  const cashStored = String(opening('cash') || '')
+  const walletStored = String(opening('wallet') || '')
+  const [edit, setEdit] = useState(null)
+  const cashVal = edit ? edit.cash : cashStored
+  const walletVal = edit ? edit.wallet : walletStored
   const [msg, setMsg] = useState({ text: '', type: '' })
+
+  const setField = (k) => (e) =>
+    setEdit((prev) => ({ cash: cashStored, wallet: walletStored, ...(prev || {}), [k]: e.target.value }))
 
   async function save() {
     const now = new Date().toISOString()
     await commit([
-      { table: 'opening_balances', id: 'cash', op: 'put', data: { id: 'cash', account_type: 'cash', amount: Number(f.cash || 0), created_at: now } },
-      { table: 'opening_balances', id: 'wallet', op: 'put', data: { id: 'wallet', account_type: 'wallet', amount: Number(f.wallet || 0), created_at: now } },
+      { table: 'opening_balances', id: 'cash', op: 'put', data: { id: 'cash', account_type: 'cash', amount: Number(cashVal || 0), created_at: now } },
+      { table: 'opening_balances', id: 'wallet', op: 'put', data: { id: 'wallet', account_type: 'wallet', amount: Number(walletVal || 0), created_at: now } },
     ])
+    setEdit(null)
     setMsg({ text: 'تم حفظ الأرصدة الافتتاحية', type: 'success' })
   }
 
@@ -60,11 +70,11 @@ export default function Cash({ hidden }) {
         <div className="form-grid">
           <div className="form-group">
             <label>رصيد الخزنة الافتتاحي</label>
-            <input type="number" min="0" step="0.01" placeholder="0.00" value={f.cash} onChange={(e) => setF({ ...f, cash: e.target.value })} />
+            <input type="number" min="0" step="0.01" placeholder="0.00" value={cashVal} onChange={setField('cash')} />
           </div>
           <div className="form-group">
             <label>رصيد المحفظة الافتتاحي</label>
-            <input type="number" min="0" step="0.01" placeholder="0.00" value={f.wallet} onChange={(e) => setF({ ...f, wallet: e.target.value })} />
+            <input type="number" min="0" step="0.01" placeholder="0.00" value={walletVal} onChange={setField('wallet')} />
           </div>
         </div>
         <button className="btn btn-primary" onClick={save} type="button">

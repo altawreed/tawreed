@@ -210,7 +210,8 @@ export async function bootstrap() {
     }
     emit({ downloading: 0 })
   } catch (e) {
-    emit({ downloading: 0 })
+    // فشل السحب الأول: بنسجّل الخطأ عشان الواجهة تعرض «إعادة المحاولة» بدل شاشة فاضية
+    emit({ downloading: 0, error: 'شبكة' })
   }
   return liveCount()
 }
@@ -241,9 +242,11 @@ export function startAutoSync() {
     syncNow().catch(() => {})
   })
   window.addEventListener('offline', () => emit({ online: false }))
-  // مؤقت 30 ثانية لو في معلّق
+  // كل ٣٠ ثانية: ندفع المعلّق ونسحب الجديد — عشان جهاز تاني يشوف التغييرات
+  // من غير ما يقفل التطبيق أو يعمل reload.
   setInterval(() => {
-    if (state.pending > 0 && navigator.onLine !== false) flushOutbox().catch(() => {})
+    if (navigator.onLine === false || state.busy) return
+    syncNow().catch(() => {})
   }, 30000)
 }
 

@@ -9,17 +9,39 @@ import Payments from './screens/Payments.jsx'
 import Expenses from './screens/Expenses.jsx'
 import Cash from './screens/Cash.jsx'
 import { bootstrap, startAutoSync, subscribe as subSync, state, refreshConflicts } from './sync.js'
+import { liveCount } from './store.js'
 
 export default function App() {
   const [page, setPage] = useState('dashboard')
   const [sync, setSync] = useState({ ...state })
+  // loading = بنسحب أول مرة | error = مقدرناش نجيب حاجة ومفيش بيانات محلية | ready
+  const [phase, setPhase] = useState('loading')
+  const [tries, setTries] = useState(0)
 
   useEffect(() => subSync(setSync), [])
   useEffect(() => {
     startAutoSync()
-    bootstrap().catch(() => {})
     refreshConflicts().catch(() => {})
   }, [])
+
+  useEffect(() => {
+    let alive = true
+    setPhase('loading')
+    bootstrap()
+      .then(() => {
+        if (!alive) return
+        const offline = typeof navigator !== 'undefined' && navigator.onLine === false
+        const failed = offline || !!state.error
+        // مفيش بيانات محلية + مفيش اتصال = حالة خطأ بزر إعادة محاولة
+        setPhase(failed && liveCount() === 0 ? 'error' : 'ready')
+      })
+      .catch(() => {
+        if (alive) setPhase(liveCount() === 0 ? 'error' : 'ready')
+      })
+    return () => {
+      alive = false
+    }
+  }, [tries])
 
   // الشاشات كلها متركّبة زي الأصل، والمخفي بيتخفي بـhidden — فالنماذج مش بتفقد اللي اتكتب فيها
   return (
@@ -35,6 +57,27 @@ export default function App() {
         <Expenses hidden={page !== 'expenses'} />
         <Cash hidden={page !== 'cash'} />
       </main>
+
+      {phase !== 'ready' && (
+        <div className="load-state">
+          {phase === 'loading' ? (
+            <>
+              <div className="spinner" />
+              <p className="load-title">جاري تحميل البيانات…</p>
+              {sync.downloading ? <p className="load-sub">{sync.downloading} سجل</p> : null}
+            </>
+          ) : (
+            <>
+              <div className="load-icon">⚠️</div>
+              <p className="load-title">مش قادر أجيب البيانات</p>
+              <p className="load-sub">اتأكد من الإنترنت وجرب تاني</p>
+              <button className="btn btn-primary" type="button" onClick={() => setTries((n) => n + 1)}>
+                إعادة المحاولة
+              </button>
+            </>
+          )}
+        </div>
+      )}
     </div>
   )
 }
