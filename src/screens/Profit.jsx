@@ -1,7 +1,7 @@
 import React, { useState } from 'react'
 import { useStore } from '../useStore.js'
 import { list } from '../store.js'
-import { formatMoney, profitReport, PERIODS } from '../calc.js'
+import { formatMoney, formatQty, profitReport, PERIODS } from '../calc.js'
 
 export default function Profit({ hidden }) {
   useStore()
@@ -102,7 +102,7 @@ export default function Profit({ hidden }) {
           </div>
           <div className="profit-row">
             <span>عدد فواتير البيع</span>
-            <strong>{r.invoices}</strong>
+            <strong>{formatQty(r.invoices)}</strong>
           </div>
           <div className="profit-row">
             <span>الفترة من</span>
